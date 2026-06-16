@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="BobelsBeauty.Application/BobelsBeauty.Application.csproj" />
+  <Project Path="BobelsBeauty.Domain/BobelsBeauty.Domain.csproj" />
+  <Project Path="BobelsBeauty.Infrastructure/BobelsBeauty.Infrastructure.csproj" />
+  <Project Path="BobelsBeauty.Tests/BobelsBeauty.Tests.csproj" />
+  <Project Path="BobelsBeauty.WebApi/BobelsBeauty.WebApi.csproj" />
+</Solution>

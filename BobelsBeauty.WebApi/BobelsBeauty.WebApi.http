@@ -1,0 +1,6 @@
+@BobelsBeauty.WebApi_HostAddress = http://localhost:5197
+
+GET {{BobelsBeauty.WebApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
