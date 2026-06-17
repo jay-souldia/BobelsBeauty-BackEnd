@@ -18,6 +18,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
 {
     private readonly IOrderRepository _orderRepository;
     private readonly IProductRepository _productRepository;
+    private readonly IGiftCardRepository _giftCardRepository;
     private readonly ICustomerRepository _customerRepository;
     private readonly ICurrentUserService _currentUserService;
     private readonly IPaymentService _paymentService;
@@ -29,6 +30,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
     public CreateOrderHandler(
         IOrderRepository orderRepository,
         IProductRepository productRepository,
+        IGiftCardRepository giftCardRepository,
         ICustomerRepository customerRepository,
         ICurrentUserService currentUserService,
         IPaymentService paymentService,
@@ -39,6 +41,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
     {
         _orderRepository     = orderRepository;
         _productRepository   = productRepository;
+        _giftCardRepository  = giftCardRepository;
         _customerRepository  = customerRepository;
         _currentUserService  = currentUserService;
         _paymentService      = paymentService;
@@ -73,12 +76,45 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
             customer = await _customerRepository.AddAsync(customer);
         }
 
-        // ── 2. Valider le stock et construire les lignes (sans rien écrire) ──
+        // ── 2. Valider chaque ligne et la construire (sans rien écrire) ──────
+        //    Produits : contrôle du stock. Cartes cadeaux : aucun stock.
         var orderItems     = new List<OrderItem>();
         var stockToDecrement = new List<(Product Product, int Quantity)>();
         foreach (var item in dto.Items)
         {
-            var product = await _productRepository.GetByIdAsync(item.ProductId)
+            if (item.Quantity <= 0)
+                throw new InvalidOperationException("Quantité invalide.");
+
+            if (item.ItemType == OrderItemType.GiftCard)
+            {
+                if (item.GiftCardId is null)
+                    throw new InvalidOperationException("Identifiant de carte cadeau manquant.");
+
+                var giftCard = await _giftCardRepository.GetByIdAsync(item.GiftCardId.Value)
+                    ?? throw new InvalidOperationException(
+                        $"La carte cadeau '{item.GiftCardId}' n'existe pas.");
+
+                if (!giftCard.IsActive)
+                    throw new InvalidOperationException(
+                        $"La carte cadeau '{giftCard.Name}' n'est plus disponible.");
+
+                orderItems.Add(new OrderItem
+                {
+                    ItemType    = OrderItemType.GiftCard,
+                    GiftCardId  = giftCard.Id,
+                    ProductName = giftCard.Name,
+                    UnitPrice   = giftCard.Price,
+                    Quantity    = item.Quantity,
+                    SubTotal    = giftCard.Price * item.Quantity
+                });
+
+                continue;
+            }
+
+            if (item.ProductId is null)
+                throw new InvalidOperationException("Identifiant de produit manquant.");
+
+            var product = await _productRepository.GetByIdAsync(item.ProductId.Value)
                 ?? throw new InvalidOperationException(
                     $"Le produit '{item.ProductId}' n'existe pas.");
 
@@ -92,6 +128,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
 
             orderItems.Add(new OrderItem
             {
+                ItemType    = OrderItemType.Product,
                 ProductId   = product.Id,
                 ProductName = product.Name,
                 UnitPrice   = product.Price,
@@ -103,9 +140,13 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
         }
 
         // ── 3. Calculer le total côté serveur (jamais à partir du client) ────
-        var itemsTotal  = orderItems.Sum(i => i.SubTotal);
-        var shippingFee = _shippingSettings.CalculateFee(itemsTotal);
-        var totalAmount = itemsTotal + shippingFee;
+        //    Les frais de port ne s'appliquent qu'aux articles physiques (produits).
+        //    Les cartes cadeaux sont dématérialisées : elles n'engendrent aucun frais.
+        var itemsTotal     = orderItems.Sum(i => i.SubTotal);
+        var physicalTotal  = orderItems.Where(i => i.ItemType == OrderItemType.Product).Sum(i => i.SubTotal);
+        var hasPhysical    = orderItems.Any(i => i.ItemType == OrderItemType.Product);
+        var shippingFee    = _shippingSettings.CalculateFee(physicalTotal, hasPhysical);
+        var totalAmount    = itemsTotal + shippingFee;
 
         // ── 4. Vérifier le paiement auprès de Stripe (source de vérité) ──────
         if (string.IsNullOrWhiteSpace(dto.PaymentIntentId))

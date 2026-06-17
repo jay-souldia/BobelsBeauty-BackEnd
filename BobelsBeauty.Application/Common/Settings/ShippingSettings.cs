@@ -14,4 +14,12 @@ public class ShippingSettings
     /// <summary>Frais de port pour un sous-total d'articles donné.</summary>
     public decimal CalculateFee(decimal itemsTotal)
         => itemsTotal >= FreeShippingThreshold ? 0m : StandardFee;
+
+    /// <summary>
+    /// Frais de port basés uniquement sur le sous-total des articles physiques.
+    /// Aucun frais s'il n'y a pas d'article physique (ex : panier composé uniquement
+    /// de cartes cadeaux, qui sont dématérialisées).
+    /// </summary>
+    public decimal CalculateFee(decimal physicalItemsTotal, bool hasPhysicalItems)
+        => hasPhysicalItems ? CalculateFee(physicalItemsTotal) : 0m;
 }

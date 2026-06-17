@@ -3,6 +3,7 @@ using BobelsBeauty.Application.DTOs.Appointment;
 using BobelsBeauty.Application.DTOs.ContactRequest;
 using BobelsBeauty.Application.DTOs.Customer;
 using BobelsBeauty.Application.DTOs.Employee;
+using BobelsBeauty.Application.DTOs.GiftCard;
 using BobelsBeauty.Application.DTOs.Order;
 using BobelsBeauty.Application.DTOs.Product;
 using BobelsBeauty.Application.DTOs.Review;
@@ -25,6 +26,8 @@ public class MappingProfile : Profile
         CreateMap<UpdateTrainingDto, Training>();
         CreateMap<CreateProductDto, Product>();
         CreateMap<UpdateProductDto, Product>();
+        CreateMap<CreateGiftCardDto, GiftCard>();
+        CreateMap<UpdateGiftCardDto, GiftCard>();
         CreateMap<CreateEmployeeDto, Employee>();
         CreateMap<UpdateEmployeeDto, Employee>();
 
@@ -71,6 +74,9 @@ public class MappingProfile : Profile
 
         // ProductImage -> ProductImageDto
         CreateMap<ProductImage, ProductImageDto>();
+
+        // GiftCard -> GiftCardDto
+        CreateMap<GiftCard, GiftCardDto>();
 
         // Order -> OrderDto
         CreateMap<Order, OrderDto>()

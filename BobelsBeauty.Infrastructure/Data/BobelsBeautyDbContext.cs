@@ -25,6 +25,9 @@ public class BobelsBeautyDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
+    // Cartes cadeaux
+    public DbSet<GiftCard> GiftCards => Set<GiftCard>();
+
     // Commandes
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();

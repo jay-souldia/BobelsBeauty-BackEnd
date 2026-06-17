@@ -21,6 +21,7 @@ public static class DataSeeder
         await SeedAdminUserAsync(userManager, configuration, logger);
         await SeedServiceCategoriesAsync(context);
         await SeedProductsAsync(context);
+        await SeedGiftCardsAsync(context);
         await SeedTrainingsAsync(context);
         await SeedOpeningHoursAsync(context);
         await SeedNotificationSettingsAsync(context);
@@ -428,6 +429,25 @@ public static class DataSeeder
             cremesMain, cremesVisage, cremesCorps,
             gelsOngles);
 
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task SeedGiftCardsAsync(BobelsBeautyDbContext context)
+    {
+        if (await context.GiftCards.AnyAsync()) return;
+
+        var amounts = new[] { 20m, 35m, 45m, 50m, 70m, 80m, 100m };
+
+        var giftCards = amounts.Select(amount => new GiftCard
+        {
+            Name        = $"Carte cadeau {amount:0} €",
+            Description = $"Carte cadeau Bobels Beauty d'une valeur de {amount:0} €, à offrir pour toutes nos prestations et produits.",
+            ImageUrl    = null,
+            Price       = amount,
+            IsActive    = true
+        }).ToList();
+
+        context.GiftCards.AddRange(giftCards);
         await context.SaveChangesAsync();
     }
 
