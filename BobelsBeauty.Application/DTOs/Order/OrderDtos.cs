@@ -23,7 +23,9 @@ public class OrderDto
 public class OrderItemDto
 {
     public Guid Id { get; set; }
-    public Guid ProductId { get; set; }
+    public OrderItemType ItemType { get; set; }
+    public Guid? ProductId { get; set; }
+    public Guid? GiftCardId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string? ProductImageUrl { get; set; }
     public decimal UnitPrice { get; set; }
@@ -47,7 +49,9 @@ public class CreateOrderDto
 
 public class CreateOrderItemDto
 {
-    public Guid ProductId { get; set; }
+    public OrderItemType ItemType { get; set; } = OrderItemType.Product;
+    public Guid? ProductId { get; set; }
+    public Guid? GiftCardId { get; set; }
     public int Quantity { get; set; }
 }
 

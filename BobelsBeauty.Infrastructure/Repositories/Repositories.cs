@@ -183,6 +183,18 @@ public class ProductCategoryRepository : GenericRepository<ProductCategory>, IPr
                        .ToListAsync();
 }
 
+// ===== GiftCard =====
+public class GiftCardRepository : GenericRepository<GiftCard>, IGiftCardRepository
+{
+    public GiftCardRepository(BobelsBeautyDbContext context) : base(context) { }
+
+    public async Task<IEnumerable<GiftCard>> GetActiveAsync()
+        => await _dbSet.AsNoTracking()
+                       .Where(g => g.IsActive)
+                       .OrderBy(g => g.Price)
+                       .ToListAsync();
+}
+
 // ===== Order =====
 public class OrderRepository : GenericRepository<Order>, IOrderRepository
 {
