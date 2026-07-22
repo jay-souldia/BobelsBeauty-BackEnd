@@ -18,6 +18,10 @@ public class UpdateServiceHandler : IRequestHandler<UpdateServiceCommand, Servic
 
     public async Task<ServiceDto> Handle(UpdateServiceCommand request, CancellationToken cancellationToken)
     {
+        // On charge le service SANS ses images : la mise à jour des champs scalaires se fait
+        // sur l'entité suivie, et la galerie est gérée à part par ReplaceImagesAsync (qui
+        // insère les nouvelles images via DbSet.Add pour éviter qu'EF ne les prenne pour
+        // des lignes existantes à cause de leur Guid déjà généré).
         var entity = await _repository.GetByIdAsync(request.Id)
             ?? throw new KeyNotFoundException($"Service avec l'ID {request.Id} introuvable.");
 
@@ -31,7 +35,9 @@ public class UpdateServiceHandler : IRequestHandler<UpdateServiceCommand, Servic
         entity.IsActive = request.Dto.IsActive;
         entity.UpdatedAt = DateTime.UtcNow;
 
-        await _repository.UpdateAsync(entity);
-        return _mapper.Map<ServiceDto>(entity);
+        // Remplace la galerie et persiste (un seul SaveChanges enregistre aussi les
+        // modifications scalaires de l'entité suivie ci-dessus). Renvoie le service rechargé.
+        var refreshed = await _repository.ReplaceImagesAsync(request.Id, request.Dto.GalleryImageUrls);
+        return _mapper.Map<ServiceDto>(refreshed);
     }
 }

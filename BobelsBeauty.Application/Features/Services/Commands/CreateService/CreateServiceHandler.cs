@@ -31,6 +31,12 @@ public class CreateServiceHandler : IRequestHandler<CreateServiceCommand, Servic
             IsActive = true
         };
 
+        var order = 0;
+        foreach (var url in request.Dto.GalleryImageUrls.Where(u => !string.IsNullOrWhiteSpace(u)))
+        {
+            entity.Images.Add(new ServiceImage { ImageUrl = url, DisplayOrder = order++ });
+        }
+
         var created = await _repository.AddAsync(entity);
         return _mapper.Map<ServiceDto>(created);
     }

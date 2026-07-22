@@ -13,6 +13,7 @@ public class BobelsBeautyDbContext : IdentityDbContext<ApplicationUser>
     // Prestations
     public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
     public DbSet<Service> Services => Set<Service>();
+    public DbSet<ServiceImage> ServiceImages => Set<ServiceImage>();
 
     // Clients
     public DbSet<Customer> Customers => Set<Customer>();

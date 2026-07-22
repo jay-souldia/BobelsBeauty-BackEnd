@@ -14,6 +14,7 @@ public class Service : BaseEntity
     public bool IsActive { get; set; } = true;
 
     public ServiceCategory ServiceCategory { get; set; } = null!;
+    public ICollection<ServiceImage> Images { get; set; } = new List<ServiceImage>();
     public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
     public ICollection<Review> Reviews { get; set; } = new List<Review>();
 }

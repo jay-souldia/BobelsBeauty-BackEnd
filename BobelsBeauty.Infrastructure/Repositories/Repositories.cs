@@ -37,26 +37,67 @@ public class ServiceRepository : GenericRepository<Service>, IServiceRepository
 {
     public ServiceRepository(BobelsBeautyDbContext context) : base(context) { }
 
+    public override async Task<IEnumerable<Service>> GetAllAsync()
+        => await _dbSet.AsNoTracking().Include(s => s.ServiceCategory)
+                       .Include(s => s.Images.OrderBy(i => i.DisplayOrder))
+                       .OrderByDescending(s => s.CreatedAt)
+                       .ToListAsync();
+
     public async Task<IEnumerable<Service>> GetByCategoryAsync(Guid categoryId)
         => await _dbSet.AsNoTracking().Include(s => s.ServiceCategory)
+                       .Include(s => s.Images.OrderBy(i => i.DisplayOrder))
                        .Where(s => s.ServiceCategoryId == categoryId && s.IsActive)
                        .OrderBy(s => s.DisplayOrder)
                        .ToListAsync();
 
     public async Task<IEnumerable<Service>> GetActiveServicesAsync()
         => await _dbSet.AsNoTracking().Include(s => s.ServiceCategory)
+                       .Include(s => s.Images.OrderBy(i => i.DisplayOrder))
                        .Where(s => s.IsActive)
                        .OrderBy(s => s.DisplayOrder)
                        .ToListAsync();
 
     public async Task<Service?> GetByIdWithDetailsAsync(Guid id)
         => await _dbSet.Include(s => s.ServiceCategory)
+                       .Include(s => s.Images.OrderBy(i => i.DisplayOrder))
                        .FirstOrDefaultAsync(s => s.Id == id);
 
     public async Task<bool> ExistsWithNameAsync(string name, Guid? excludeId = null)
         => await _dbSet.AnyAsync(s =>
             s.Name.ToLower() == name.ToLower() &&
             (excludeId == null || s.Id != excludeId.Value));
+
+    public async Task<Service?> ReplaceImagesAsync(Guid serviceId, IReadOnlyList<string> imageUrls)
+    {
+        // Supprime les images existantes (état Deleted → DELETE des lignes réelles).
+        var existing = await _context.ServiceImages
+            .Where(i => i.ServiceId == serviceId)
+            .ToListAsync();
+        _context.ServiceImages.RemoveRange(existing);
+
+        // Ajoute les nouvelles via DbSet.Add → état « Added » garanti (INSERT),
+        // contrairement à l'ajout par navigation qui serait vu comme « Modified ».
+        var order = 0;
+        foreach (var url in imageUrls.Where(u => !string.IsNullOrWhiteSpace(u)))
+        {
+            await _context.ServiceImages.AddAsync(new ServiceImage
+            {
+                ServiceId = serviceId,
+                ImageUrl = url,
+                DisplayOrder = order++
+            });
+        }
+
+        // Un seul SaveChanges : persiste aussi les modifications scalaires du service
+        // s'il est déjà suivi dans ce même contexte.
+        await _context.SaveChangesAsync();
+
+        return await _dbSet.AsNoTracking()
+                           .Include(s => s.ServiceCategory)
+                           .Include(s => s.Images.OrderBy(i => i.DisplayOrder))
+                           .Include(s => s.Reviews)
+                           .FirstOrDefaultAsync(s => s.Id == serviceId);
+    }
 }
 
 // ===== Appointment =====

@@ -47,7 +47,12 @@ public class MappingProfile : Profile
             .ForMember(d => d.ServiceCategoryName, o => o.MapFrom(s => s.ServiceCategory.Name))
             .ForMember(d => d.AverageRating, o => o.MapFrom(s =>
                 s.Reviews.Any() ? s.Reviews.Average(r => r.Rating) : 0))
-            .ForMember(d => d.ReviewCount, o => o.MapFrom(s => s.Reviews.Count));
+            .ForMember(d => d.ReviewCount, o => o.MapFrom(s => s.Reviews.Count))
+            .ForMember(d => d.Images, o => o.MapFrom(s =>
+                s.Images.OrderBy(i => i.DisplayOrder)));
+
+        // ServiceImage -> ServiceImageDto
+        CreateMap<ServiceImage, ServiceImageDto>();
 
         // Appointment -> AppointmentDto
         CreateMap<Appointment, AppointmentDto>()
