@@ -1,0 +1,36 @@
+# Artefacts de build : ils doivent être régénérés dans l'image, jamais copiés
+**/bin/
+**/obj/
+**/out/
+artifacts/
+
+# Outillage local
+.git/
+.gitignore
+.github/
+.vs/
+.vscode/
+.idea/
+**/*.user
+**/*.suo
+
+# Secrets & configuration locale — ne doivent jamais entrer dans une image
+**/appsettings.*.local.json
+**/secrets.json
+**/*.pfx
+**/*.key
+.env
+.env.*
+!.env.example
+
+# Tests & couverture (le CI les exécute hors image)
+BobelsBeauty.Tests/
+**/TestResults/
+**/*.trx
+**/coverage/
+
+# Documentation & compose
+*.md
+docker-compose*.yml
+Dockerfile
+.dockerignore

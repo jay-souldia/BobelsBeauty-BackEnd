@@ -1,0 +1,113 @@
+name: Deploy API
+
+# master  -> production (bobelsbeauty.fr)
+# develop -> préproduction (staging.bobelsbeauty.fr)
+#
+# Les secrets VPS_HOST / VPS_USER / VPS_SSH_KEY / DEPLOY_PATH sont portés par
+# les *environnements* GitHub `production` et `staging` : c'est ce qui fait que
+# le même workflow atterrit dans le bon dossier du serveur.
+on:
+  push:
+    branches: [master, develop]
+  workflow_dispatch:
+
+concurrency:
+  # Un groupe par environnement : un déploiement de préprod ne doit pas
+  # annuler ni attendre un déploiement de production.
+  group: deploy-api-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-push:
+    name: Build & push de l'image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # metadata-action met le nom du dépôt en minuscules — GHCR refuse les
+      # majuscules, et ce dépôt s'appelle "BobelsBeauty-BackEnd".
+      - name: Calculer tags & labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref_name == 'master' }}
+            type=raw,value=staging,enable=${{ github.ref_name == 'develop' }}
+            type=sha,prefix=sha-
+
+      # Une seule image sert les deux environnements : toute la configuration
+      # de l'API passe par des variables d'environnement.
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Déploiement
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'master' && 'production' || 'staging' }}
+    permissions:
+      # GITHUB_TOKEN doit pouvoir tirer l'image depuis GHCR pendant le run.
+      contents: read
+      packages: read
+
+    steps:
+      - name: Pull & restart via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd ${{ secrets.DEPLOY_PATH }}
+
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            docker compose pull api
+            docker compose up -d --no-deps api
+
+            # Le conteneur applique les migrations EF au démarrage : on attend
+            # que le healthcheck passe avant de déclarer le déploiement réussi.
+            # L'ID est résolu par Compose, donc indépendant du préfixe de
+            # conteneur propre à chaque environnement.
+            cid=$(docker compose ps -q api)
+            echo "Attente du healthcheck…"
+            for i in $(seq 1 30); do
+              status=$(docker inspect --format '{{.State.Health.Status}}' "$cid" 2>/dev/null || echo "starting")
+              if [ "$status" = "healthy" ]; then
+                echo "API healthy après ${i} tentatives."
+                docker image prune -f
+                exit 0
+              fi
+              sleep 5
+            done
+
+            echo "L'API n'est pas devenue healthy — logs :"
+            docker compose logs --tail 100 api
+            exit 1

@@ -8,6 +8,7 @@ using BobelsBeauty.Infrastructure.Seed;
 using BobelsBeauty.Infrastructure.Services;
 using BobelsBeauty.WebApi.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,20 @@ var jwtKey = builder.Configuration["JwtSettings:Key"]
 
 if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("JwtSettings:Key doit faire au moins 32 octets (256 bits).");
+
+// === Reverse proxy (nginx en frontal) ===
+// Sans cela, UseHttpsRedirection ne voit que le http interne du conteneur et
+// renvoie une redirection permanente vers https -> boucle infinie côté client.
+// X-Forwarded-Proto restaure le schéma d'origine, X-Forwarded-For l'IP client
+// (utilisée par le rate limiter ci-dessous).
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Le proxy est un conteneur du réseau Docker : son IP est attribuée
+    // dynamiquement et ne peut pas être déclarée à l'avance.
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // === EF Core + Identity ===
 builder.Services.AddDbContext<BobelsBeautyDbContext>(options =>
@@ -143,6 +158,7 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddHealthChecks();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo
@@ -196,16 +212,23 @@ using (var scope = app.Services.CreateScope())
 }
 
 // === Middleware Pipeline ===
+// UseForwardedHeaders doit rester en tête : tout ce qui suit (redirection HTTPS,
+// rate limiting par IP, génération d'URLs) dépend du schéma et de l'IP réels.
+app.UseForwardedHeaders();
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+// Swagger en développement et en préproduction : c'est là qu'on explore l'API
+// et qu'on rejoue des requêtes. Jamais en production.
+if (!app.Environment.IsProduction())
 {
     app.UseSwagger();
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Bobel's Beauty API v1"));
 }
-else
+
+// Durcissement HTTPS partout sauf en développement (le front dev utilise http).
+if (!app.Environment.IsDevelopment())
 {
-    // Durcissement HTTPS uniquement hors développement (le front dev utilise http).
     app.UseHsts();
     app.UseHttpsRedirection();
 }
@@ -220,5 +243,9 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+
+// Sonde utilisée par le HEALTHCHECK Docker et par le déploiement (smoke test).
+// Anonyme et hors rate limiting : elle doit répondre même sous charge.
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.Run();
