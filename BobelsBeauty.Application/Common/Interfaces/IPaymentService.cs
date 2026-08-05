@@ -2,9 +2,18 @@ namespace BobelsBeauty.Application.Common.Interfaces;
 
 public interface IPaymentService
 {
-    /// <summary>Crée un PaymentIntent Stripe et retourne son client_secret.</summary>
+    /// <summary>Crée un PaymentIntent Stripe.</summary>
     /// <param name="amountCents">Montant en centimes (ex : 1999 = 19,99 €)</param>
-    Task<string> CreatePaymentIntentAsync(long amountCents, string currency = "eur");
+    /// <param name="currency">Devise ISO (ex : "eur").</param>
+    /// <param name="metadata">
+    /// Métadonnées attachées au PaymentIntent. Visibles dans le dashboard Stripe et
+    /// renvoyées dans les événements webhook : c'est ce qui permet de rapprocher un
+    /// paiement de la tentative enregistrée en base.
+    /// </param>
+    Task<PaymentIntentCreationResult> CreatePaymentIntentAsync(
+        long amountCents,
+        string currency = "eur",
+        IReadOnlyDictionary<string, string>? metadata = null);
 
     /// <summary>
     /// Rembourse un paiement Stripe (total ou partiel).
@@ -19,6 +28,11 @@ public interface IPaymentService
     /// </summary>
     Task<PaymentVerificationResult> VerifyPaymentAsync(string paymentIntentId);
 }
+
+/// <summary>PaymentIntent fraîchement créé.</summary>
+/// <param name="PaymentIntentId">ID Stripe (pi_…), à conserver côté serveur.</param>
+/// <param name="ClientSecret">Secret transmis au navigateur pour confirmer le paiement.</param>
+public record PaymentIntentCreationResult(string PaymentIntentId, string ClientSecret);
 
 /// <summary>Résultat de la vérification d'un paiement auprès de Stripe.</summary>
 /// <param name="Succeeded">Le paiement a réellement été encaissé (statut "succeeded").</param>

@@ -33,6 +33,9 @@ public class BobelsBeautyDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
+    // Paiements
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
+
     // Formations
     public DbSet<Training> Trainings => Set<Training>();
     public DbSet<TrainingDate> TrainingDates => Set<TrainingDate>();

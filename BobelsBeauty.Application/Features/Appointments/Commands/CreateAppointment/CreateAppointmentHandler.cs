@@ -16,6 +16,7 @@ public class CreateAppointmentHandler : IRequestHandler<CreateAppointmentCommand
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly IServiceRepository _serviceRepository;
     private readonly ICustomerRepository _customerRepository;
+    private readonly IPaymentAttemptRepository _paymentAttemptRepository;
     private readonly ICurrentUserService _currentUserService;
     private readonly IPaymentService _paymentService;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -25,18 +26,20 @@ public class CreateAppointmentHandler : IRequestHandler<CreateAppointmentCommand
         IAppointmentRepository appointmentRepository,
         IServiceRepository serviceRepository,
         ICustomerRepository customerRepository,
+        IPaymentAttemptRepository paymentAttemptRepository,
         ICurrentUserService currentUserService,
         IPaymentService paymentService,
         UserManager<ApplicationUser> userManager,
         IMapper mapper)
     {
-        _appointmentRepository = appointmentRepository;
-        _serviceRepository     = serviceRepository;
-        _customerRepository    = customerRepository;
-        _currentUserService    = currentUserService;
-        _paymentService        = paymentService;
-        _userManager           = userManager;
-        _mapper                = mapper;
+        _appointmentRepository    = appointmentRepository;
+        _serviceRepository        = serviceRepository;
+        _customerRepository       = customerRepository;
+        _paymentAttemptRepository = paymentAttemptRepository;
+        _currentUserService       = currentUserService;
+        _paymentService           = paymentService;
+        _userManager              = userManager;
+        _mapper                   = mapper;
     }
 
     public async Task<AppointmentDto> Handle(CreateAppointmentCommand request, CancellationToken cancellationToken)
@@ -141,6 +144,14 @@ public class CreateAppointmentHandler : IRequestHandler<CreateAppointmentCommand
         };
 
         var created = await _appointmentRepository.AddAsync(appointment);
+
+        // Clôture de la tentative : ce PaymentIntent a bien produit un rendez-vous.
+        // Un même paiement peut couvrir plusieurs RDV d'un panier ; la tentative porte
+        // le paiement entier, elle est donc marquée dès le premier RDV créé.
+        var attempt = await _paymentAttemptRepository.GetByPaymentIntentIdAsync(dto.PaymentIntentId);
+        if (attempt is not null && attempt.MarkFulfilled())
+            await _paymentAttemptRepository.UpdateAsync(attempt);
+
         var full    = await _appointmentRepository.GetByIdWithDetailsAsync(created.Id);
         return _mapper.Map<AppointmentDto>(full!);
     }
