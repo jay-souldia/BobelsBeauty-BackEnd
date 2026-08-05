@@ -20,6 +20,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
     private readonly IProductRepository _productRepository;
     private readonly IGiftCardRepository _giftCardRepository;
     private readonly ICustomerRepository _customerRepository;
+    private readonly IPaymentAttemptRepository _paymentAttemptRepository;
     private readonly ICurrentUserService _currentUserService;
     private readonly IPaymentService _paymentService;
     private readonly IUnitOfWork _unitOfWork;
@@ -32,6 +33,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
         IProductRepository productRepository,
         IGiftCardRepository giftCardRepository,
         ICustomerRepository customerRepository,
+        IPaymentAttemptRepository paymentAttemptRepository,
         ICurrentUserService currentUserService,
         IPaymentService paymentService,
         IUnitOfWork unitOfWork,
@@ -39,16 +41,17 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
         IOptions<ShippingSettings> shippingSettings,
         IMapper mapper)
     {
-        _orderRepository     = orderRepository;
-        _productRepository   = productRepository;
-        _giftCardRepository  = giftCardRepository;
-        _customerRepository  = customerRepository;
-        _currentUserService  = currentUserService;
-        _paymentService      = paymentService;
-        _unitOfWork          = unitOfWork;
-        _userManager         = userManager;
-        _shippingSettings    = shippingSettings.Value;
-        _mapper              = mapper;
+        _orderRepository          = orderRepository;
+        _productRepository        = productRepository;
+        _giftCardRepository       = giftCardRepository;
+        _customerRepository       = customerRepository;
+        _paymentAttemptRepository = paymentAttemptRepository;
+        _currentUserService       = currentUserService;
+        _paymentService           = paymentService;
+        _unitOfWork               = unitOfWork;
+        _userManager              = userManager;
+        _shippingSettings         = shippingSettings.Value;
+        _mapper                   = mapper;
     }
 
     public async Task<OrderDto> Handle(CreateOrderCommand request, CancellationToken cancellationToken)
@@ -194,6 +197,13 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, OrderDto>
             }
 
             created = await _orderRepository.AddAsync(order);
+
+            // Clôture de la tentative : ce PaymentIntent a bien produit sa commande.
+            // Dans la même transaction que la commande, pour qu'un rollback ne laisse
+            // pas une tentative marquée honorée sans commande en face.
+            var attempt = await _paymentAttemptRepository.GetByPaymentIntentIdAsync(dto.PaymentIntentId);
+            if (attempt is not null && attempt.MarkFulfilled())
+                await _paymentAttemptRepository.UpdateAsync(attempt);
         }, cancellationToken);
 
         var full = await _orderRepository.GetByIdWithItemsAsync(created.Id);

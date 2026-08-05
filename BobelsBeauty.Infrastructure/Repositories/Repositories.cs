@@ -266,6 +266,24 @@ public class OrderRepository : GenericRepository<Order>, IOrderRepository
         => await _dbSet.AnyAsync(o => o.PaymentIntentId == paymentIntentId);
 }
 
+// ===== PaymentAttempt =====
+public class PaymentAttemptRepository : GenericRepository<PaymentAttempt>, IPaymentAttemptRepository
+{
+    public PaymentAttemptRepository(BobelsBeautyDbContext context) : base(context) { }
+
+    // Volontairement suivi (pas d'AsNoTracking) : l'appelant modifie le statut puis
+    // appelle UpdateAsync.
+    public async Task<PaymentAttempt?> GetByPaymentIntentIdAsync(string paymentIntentId)
+        => await _dbSet.FirstOrDefaultAsync(a => a.PaymentIntentId == paymentIntentId);
+
+    public async Task<IEnumerable<PaymentAttempt>> GetStaleByStatusAsync(
+        PaymentAttemptStatus status, DateTime olderThanUtc)
+        => await _dbSet.AsNoTracking()
+                       .Where(a => a.Status == status && a.CreatedAt < olderThanUtc)
+                       .OrderBy(a => a.CreatedAt)
+                       .ToListAsync();
+}
+
 // ===== Training =====
 public class TrainingRepository : GenericRepository<Training>, ITrainingRepository
 {

@@ -12,7 +12,10 @@ public class StripePaymentService : IPaymentService
             ?? throw new InvalidOperationException("Stripe:SecretKey manquant dans la configuration.");
     }
 
-    public async Task<string> CreatePaymentIntentAsync(long amountCents, string currency = "eur")
+    public async Task<PaymentIntentCreationResult> CreatePaymentIntentAsync(
+        long amountCents,
+        string currency = "eur",
+        IReadOnlyDictionary<string, string>? metadata = null)
     {
         var options = new PaymentIntentCreateOptions
         {
@@ -20,12 +23,13 @@ public class StripePaymentService : IPaymentService
             Currency           = currency,
             // Limiter à "card" pour compatibilité avec confirmCardPayment() côté frontend.
             // automatic_payment_methods et confirmCardPayment() sont incompatibles.
-            PaymentMethodTypes = new List<string> { "card" }
+            PaymentMethodTypes = new List<string> { "card" },
+            Metadata           = metadata?.ToDictionary(kv => kv.Key, kv => kv.Value)
         };
 
         var service = new PaymentIntentService();
         var intent  = await service.CreateAsync(options);
-        return intent.ClientSecret;
+        return new PaymentIntentCreationResult(intent.Id, intent.ClientSecret);
     }
 
     public async Task RefundPaymentAsync(string paymentIntentId, long? amountCents = null)
